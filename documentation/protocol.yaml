@@ -1,0 +1,133 @@
+project: Sprint Beacon Timing System
+protocol_version: 0.3
+last_updated: 2026-01-23
+last_verified: 2026-01-11  # Verified against firmware/FinishBeaconAnchorUWB/FinishBeaconAnchorUWB.ino and firmware/StartSplitBeaconTagUWB/StartSplitBeaconTagUWB.ino
+
+# This file is the single source of truth for:
+# - BLE service/characteristic UUIDs
+# - UWB packet formats
+# - Versioning / compatibility rules
+#
+# Any change that affects packets must update this file.
+
+components:
+  tag:
+    role: "Worn by athlete; sends telemetry to Anchor via UWB; BLE used for pairing/config."
+  anchor:
+    role: "Finish gate; receives Tag UWB; exposes status/timing over BLE to Android."
+  android_app:
+    role: "BLE central; displays live timing/status; saves completed runs (history)."
+
+ble:
+  service_uuid: "b8c7f3f4-4b9f-4a5b-9c39-36c6b4c7e0a1"
+
+  # Anchor characteristics (exposed to Android app)
+  anchor_characteristics:
+    status_json:
+      uuid: "b8c7f3f4-4b9f-4a5b-9c39-36c6b4c7e0b2"
+      properties: ["READ", "NOTIFY"]
+      format: "UTF-8 JSON object"
+      notes:
+        - "Best place to add new fields without breaking older apps."
+        - "Contains: phase, power_state, have_start, finish, tof_cm, uwb_cm, lidar_cm, uptime, sprint_ms, start_mode, tags[]"
+    control_json:
+      uuid: "b8c7f3f4-4b9f-4a5b-9c39-36c6b4c7e0c3"
+      properties: ["WRITE"]
+      format: "UTF-8 JSON object"
+      examples:
+        - '{"arm":1}'
+        - '{"arm":0}'
+        - '{"mode":"auto"}'  # AUTO_START mode
+        - '{"mode":"tag"}'   # TAG_START mode
+    range_cm:
+      uuid: "b8c7f3f4-4b9f-4a5b-9c39-36c6b4c7e0d4"
+      properties: ["READ", "NOTIFY"]
+      format: "uint16 little-endian; 0xFFFF = null"
+    sprint_ms:
+      uuid: "b8c7f3f4-4b9f-4a5b-9c39-36c6b4c7e0f6"
+      properties: ["READ", "NOTIFY"]
+      format: "uint32 little-endian milliseconds"
+
+  # Tag characteristics (used for pairing/config only)
+  tag_characteristics:
+    status_json:
+      uuid: "b8c7f3f4-4b9f-4a5b-9c39-36c6b4c7e0b2"
+      properties: ["READ", "NOTIFY"]
+      format: "UTF-8 JSON object"
+      notes:
+        - "Contains: paired, power_state, start_armed, uwb_address"
+    uwb_info:
+      uuid: "b8c7f3f4-4b9f-4a5b-9c39-36c6b4c7e0c6"
+      properties: ["READ"]
+      format: "UTF-8 JSON object"
+      example: '{"uwb_address":"TAG00001","device_type":"tag"}'
+      notes:
+        - "App reads this to discover Tag's UWB address during pairing"
+    network_cfg:
+      uuid: "b8c7f3f4-4b9f-4a5b-9c39-36c6b4c7e0c7"
+      properties: ["WRITE", "WRITE_NR"]
+      format: "UTF-8 JSON object"
+      example: '{"network_id":"REYAX123","anchor_address":"ANCH0001"}'
+      notes:
+        - "App writes Anchor's network config to Tag during pairing"
+        - "Tag saves to NVS and configures UWB module"
+    control_json:
+      uuid: "b8c7f3f4-4b9f-4a5b-9c39-36c6b4c7e0c5"
+      properties: ["WRITE", "WRITE_NR"]
+      format: "UTF-8 JSON object"
+      examples:
+        - '{"enter_pairing_mode":true}'
+        - '{"pairing":true}'
+        - '{"unpair":true}'
+
+uwb:
+  module: "RYUW122 (UART AT commands)"
+  transport: "UART text lines with AT+SEND / receive indications (see sketches)."
+
+  packets:
+    tag_to_anchor:
+      name: "TAG_SEND_V1"
+      encoding: "ASCII"
+      length_bytes: 4
+      source: "Derived from firmware/StartSplitBeaconTagUWB/StartSplitBeaconTagUWB.ino (pollUWB function, snprintf: %04u or \"-001\")."
+      version_notes:
+        - "v0.2: Removed battery_percent field (2 bytes). Packet now contains only start_age_field."
+        - "v0.1: Original format with battery_percent (2 bytes) + start_age_field (4 bytes) = 6 bytes total."
+      fields:
+        - name: start_age_field
+          bytes: 4
+          encoding: "Either %04u (0000-9999) OR sentinel -001"
+          meaning:
+            - "0000-9999 = age in ms since start (clamped to 9999 by firmware)"
+            - "-001 = no start event"
+          examples: ["0123", "9999", "-001"]
+      example_packet: "-001"
+
+    anchor_to_tag:
+      name: "ANCHOR_TO_TAG_CMD_V1"
+      encoding: "ASCII"
+      length_bytes: "variable (max 12 bytes per RYUW122 manual)"
+      notes:
+        - "Anchor→Tag run-state coordination commands over UWB."
+        - "IMPORTANT (RYUW122 manual): payload length max is 12 bytes."
+        - "IMPORTANT (RYUW122 manual): Anchor vs Tag payload length difference must be <= 3 bytes or distance may not be calculated."
+        - "Implementation choice: we use compact commands (<= 5 chars) so they stay well under 12 bytes and keep delta <= 3 given Tag→Anchor packets are 4 bytes."
+        - "Tag firmware must tolerate missing/empty payloads and ignore them."
+        - "Legacy 'ARM:*' strings are deprecated; Tag parser may continue to accept them for compatibility with older anchors."
+      commands:
+        - name: COUNTDOWN_REMAINING_MS
+          payload: "C####"
+          meaning: "Enter/refresh ARMED_COUNTDOWN; #### is ms remaining (0000..9999). Example: C4240"
+        - name: GO
+          payload: "GO"
+          meaning: "Transition to ARMED_RUNNING"
+        - name: RESET
+          payload: "RST"
+          meaning: "Return to DISARMED/IDLE (standby)"
+
+versioning:
+  strategy: "Additive fields + explicit versioning when needed."
+  rules:
+    - "Do NOT change the meaning of existing bytes/keys without a new version."
+    - "Prefer extending status_json (new JSON keys) for app-visible additions."
+    - "If UWB format changes, consider a leading version byte/char (e.g., '1' + payload) or a distinct packet type."

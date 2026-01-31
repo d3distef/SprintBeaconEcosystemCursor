@@ -1,0 +1,100 @@
+# =============================================================================
+# Sprint Beacon – root .gitignore (firmwares, mobile app, secrets, tools)
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Secrets and credentials (never commit)
+# -----------------------------------------------------------------------------
+**/secrets.h
+**/secrets/
+**/.env
+**/.env.*
+!.env.example
+**/credentials*
+*.keystore
+*.jks
+**/key.properties
+**/google-services.json
+**/GoogleService-Info.plist
+
+# -----------------------------------------------------------------------------
+# OS and IDE
+# -----------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+.cursor/
+
+# -----------------------------------------------------------------------------
+# Mobile app (Android / Kotlin / Gradle)
+# -----------------------------------------------------------------------------
+**/.gradle/
+**/build/
+**/app/build/
+**/app/release/
+**/release/
+local.properties
+*.iml
+*.apk
+*.aab
+*.dex
+.cxx/
+captures/
+.externalNativeBuild/
+
+# -----------------------------------------------------------------------------
+# Arduino firmware
+# -----------------------------------------------------------------------------
+*.elf
+*.bin
+*.map
+*.hex
+*.eep
+*.o
+*.d
+*.a
+*.so
+*.ino.cpp
+*.ino.eep
+*.ino.hex
+*.ino.with_bootloader.bin
+*.ino.with_bootloader.hex
+
+# -----------------------------------------------------------------------------
+# ESP-IDF firmware (WearableTagUWB_ESPIDF, demos, etc.)
+# -----------------------------------------------------------------------------
+**/build/
+**/sdkconfig.old
+**/.cache/
+# managed_components/ – uncomment to ignore (default: commit for reproducible builds)
+
+# -----------------------------------------------------------------------------
+# Python / scripts
+# -----------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+venv/
+.venv/
+*.egg-info/
+*.egg/
+
+# -----------------------------------------------------------------------------
+# Logs and temp
+# -----------------------------------------------------------------------------
+*.log
+*.tmp
+*.temp
+*.bak
+*.backup
+
+# -----------------------------------------------------------------------------
+# Optional: uncomment to ignore local sdkconfig (ESP-IDF) per project
+# **/sdkconfig

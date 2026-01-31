@@ -1,0 +1,98 @@
+# .cursorrules — Sprint Beacon (Cursor Agent Rules)
+# Updated: 2026-01-02
+
+You are working in a multi-target repo:
+- Firmware: ESP32-S3 Arduino sketches (Start/Tag + Finish/Anchor + shared headers)
+- Android app (Kotlin + Jetpack Compose)
+- UWB serial protocol between Tag and Anchor
+- BLE protocol between Anchor and Android app
+
+---
+
+## Top-level intent (authoritative)
+### Start Beacon / Tag (firmware/tag/tag.ino)
+**Primary job:** act as the START gate for a sprint.
+- Uses a VL53L1X ToF sensor for *optical start detection* (no beam break required).
+- When start is detected (object passes within threshold distance), it transitions into a “have_start” state.
+- It continuously transmits telemetry to the Finish/Anchor over UWB:
+  - battery percent (2 ASCII chars, zero-padded)
+  - start age field (4 ASCII chars) representing time since start, or sentinel `-001` when no start exists
+- BLE on Tag is used for **pairing/config/debug** (not for sprint timing display). It exposes UUIDs for:
+  - status JSON
+  - control / network config
+  - UWB info (address)
+
+**Key invariants:**
+- Start detection is optional from the system perspective: the Anchor must remain stable even if the Tag never reports a start.
+- UWB payloads must remain backward compatible or versioned; do not silently change offsets/field meanings.
+
+### Finish Beacon / Anchor (firmware/anchor/anchor.ino)
+**Primary job:** act as the FINISH gate and timing authority.
+- Uses a VL53L1X ToF sensor for finish-line detection.
+- Receives Tag UWB telemetry and maintains current run state.
+- Produces sprint results (sprint_ms) and exposes live data to Android via BLE.
+- BLE on Anchor is the **primary phone integration**:
+  - STATUS JSON characteristic (READ/NOTIFY) is the preferred extensible channel for new fields.
+  - CONTROL JSON characteristic (WRITE) accepts commands like `{"arm":1}`.
+  - RANGE characteristic (uint16 cm) exposes ToF distance.
+  - SPRINT characteristic (uint32 ms) exposes sprint time.
+
+**Key invariants:**
+- Anchor is the source of truth for the final sprint result shown to the user.
+- Anchor parsing must be defensive: ignore malformed UWB lines/payloads and never crash.
+- If protocols change, update `documentation/protocol.yaml` and maintain compatibility notes.
+
+### Android App (mobile app/.../MainActivity.kt + HistoryScreen.kt)
+**Primary job:** BLE central UI for Anchor.
+- Scans and connects to the Anchor BLE service UUID.
+- Subscribes to notifications and/or polls characteristics:
+  - STATUS JSON (parses `have_start` edges to drive the UI timer state)
+  - RANGE (cm)
+  - SPRINT (ms)
+- Sends CONTROL command to arm/disarm (e.g., writes `{"arm":1}`).
+- Stores completed sprint results in a Room DB and displays them in the History screen.
+
+**Key invariants:**
+- App must tolerate missing fields (older firmware) and unknown fields (newer firmware) without crashing.
+- UI changes that show new data must trace back to the originating firmware and protocol definitions.
+
+---
+
+## Hard rules (must follow)
+1) Any change request that touches data shown in the Android UI MUST be traced across:
+   - Tag UWB TX format
+   - Anchor UWB RX parsing + internal state
+   - Anchor BLE payload / characteristics
+   - Android BLE parsing + UI rendering
+
+2) Before editing code, ALWAYS:
+   - Search for the field/UUID across the repo
+   - Open `documentation/protocol.yaml`
+   - Produce a "Change Plan" listing exact files + functions to modify
+
+3) Any time a packet/field/UUID changes, you MUST update:
+   - `documentation/protocol.yaml`
+   - `documentation/change_playbook.md` (if workflow changes)
+
+4) Output format for code changes:
+   - Checklist
+   - Patch-style diffs per file (or clearly delimited replacement blocks)
+   - Compatibility notes
+
+5) Documentation sync:
+   - If you create or modify an analysis/design doc (e.g., header split analysis), keep it in sync with the final code state.
+
+---
+
+## Safety / consistency
+- Prefer additive changes (new fields) over breaking changes.
+- Be defensive in parsing (ignore malformed packets; never crash).
+- Never commit secrets. Treat `firmware/common/secrets.h` as local-only.
+
+---
+
+## Repo entrypoints (update if folders differ)
+- Firmware Tag sketch: `firmware/tag/tag.ino`
+- Firmware Anchor sketch: `firmware/anchor/anchor.ino`
+- Android BLE UUIDs/parsing: `mobile app/.../MainActivity.kt` (or `mobile_app/...`)
+- History UI: `mobile app/.../HistoryScreen.kt`

@@ -1,0 +1,35 @@
+# ESP-IDF build output
+build/
+sdkconfig.old
+
+# IDE and editor
+.vscode/*
+!.vscode/c_cpp_properties.json
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+
+# Clangd / language server cache
+.cache/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+
+# Local config overrides (optional; uncomment if you keep local sdkconfig)
+# sdkconfig
+
+# Flash / download artifacts
+*.bin
+*.elf
+*.map
+*.log

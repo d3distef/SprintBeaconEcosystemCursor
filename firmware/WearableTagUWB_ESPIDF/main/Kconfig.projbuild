@@ -1,0 +1,30 @@
+menu "WearableTagUWB Configuration"
+
+    config WIFI_SSID
+        string "WiFi SSID"
+        default "myssid"
+        help
+            WiFi SSID for STA mode
+
+    config WIFI_PASSWORD
+        string "WiFi Password"
+        default "mypassword"
+        help
+            WiFi password for STA mode
+
+    config DEBUG_MODE
+        int "Debug Mode"
+        range 0 2
+        default 1
+        help
+            0 = no debug output
+            1 = Serial/UART debug only
+            2 = Serial + Web logger
+
+    config MDNS_HOSTNAME
+        string "mDNS Hostname"
+        default "sprint-tag"
+        help
+            mDNS hostname for web access (e.g., sprint-tag.local)
+
+endmenu
